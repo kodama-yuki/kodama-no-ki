@@ -30,7 +30,7 @@ function randomFrom(seed) {
   };
 }
 
-// 木1本ぶんの枝と葉と根を返す。根元が (0, 0) で、上がマイナス。
+// 木1本ぶんの形を返す。根元が (0, 0) で、上がマイナス。
 // start と end は、伸び始めと伸び終わり（0〜1）
 export function growTree(word) {
   const random = randomFrom(seedFrom(word));
@@ -44,7 +44,6 @@ export function growTree(word) {
   const leafShape = between(0.45, 0.9); // 1 に近いほど丸い葉
   const branches = [];
   const leaves = [];
-  const roots = [];
 
   function addLeaves(x, y, count, start) {
     for (let i = 0; i < count; i++) {
@@ -100,36 +99,61 @@ export function growTree(word) {
     }
   }
 
-  // 幹の裾から地面をはう根。side は -1 が左、1 が右、0 が手前
-  function addRoots() {
-    const count = 6 + Math.floor(random() * 3);
-    const { x2: trunkX, y2: trunkY } = branches[1]; // 根が幹から分かれはじめる高さ
-    for (let i = 0; i < count; i++) {
-      const side = Math.max(-1, Math.min(1, (i / (count - 1)) * 2 - 1 + between(-0.1, 0.1)));
-      const front = 1 - Math.abs(side);
-      const reach = side * between(0.36, 0.56);
-      const root = {
-        x1: trunkX + side * 0.034, y1: trunkY + front * 0.08,
-        cx: side * 0.1, cy: 0.01 + front * 0.03,
-        x2: reach, y2: 0.035 + front * 0.075 + between(-0.01, 0.015),
-        width: between(0.07, 0.088), start: 0.05, end: 0.6, front,
-      };
-      roots.push(root);
-      if (random() < 0.7) {
-        // 途中で分かれる細い根
-        const x = root.x1 * 0.2 + root.cx * 0.5 + root.x2 * 0.3;
-        const y = root.y1 * 0.2 + root.cy * 0.5 + root.y2 * 0.3;
-        roots.push({
-          x1: x, y1: y, cx: x + reach * 0.25, cy: y + 0.05,
-          x2: x + reach * between(0.4, 0.6), y2: root.y2 + between(0.025, 0.045),
-          width: root.width * 0.4, start: 0.35, end: 0.7, front,
-        });
+  // 太い幹。s は 0 が地面、1 がいちばん下の枝分かれ
+  function makeTrunk() {
+    const middle = [[0, 0], ...branches.slice(0, 4).map((b) => [b.x2, b.y2])];
+    const waves = [-1, 1].map(() => [between(0, 6), between(0, 6), between(0.75, 1.25)]);
+    const point = (s, u) => {
+      const at = Math.max(0, Math.min(3.999, s * 4));
+      const i = Math.floor(at);
+      const x = middle[i][0] + (middle[i + 1][0] - middle[i][0]) * (at - i);
+      const y = s < 0 ? -s * 0.62 : middle[i][1] + (middle[i + 1][1] - middle[i][1]) * (at - i);
+      const [a, b, flare] = waves[u < 0 ? 0 : 1];
+      const rest = 1 - Math.max(0, s);
+      const half = 0.086 + 0.16 * rest ** 0.8 + 0.1 * flare * rest ** 5 // 裾の広がり
+        + 0.42 * flare * Math.exp(-Math.max(0, s) / 0.05) // 地面をはう根
+        + (0.012 * Math.sin(s * 11 + a) + 0.007 * Math.sin(s * 23 + b)) * Math.min(1, rest * 3); // こぶ
+      return [x + u * half, y];
+    };
+
+    // 木肌のすじ。裾から上へ、うねりながら続く
+    const grain = [];
+    for (let i = 0; i < 34; i++) {
+      const u = between(-0.92, 0.92);
+      const from = between(-0.1, 0.6);
+      const to = Math.min(0.97, from + between(0.2, 0.55));
+      const phase = between(0, 6);
+      const line = [];
+      for (let j = 0; j <= 14; j++) {
+        const s = from + ((to - from) * j) / 14;
+        line.push(point(s, Math.max(-0.95, Math.min(0.95, u + 0.05 * Math.sin(s * 14 + phase)))));
       }
+      grain.push({ line, top: to, light: i % 3 === 0, width: between(0.005, 0.013) });
     }
-    roots.sort((a, b) => a.front - b.front); // 奥から手前へ重ねる
+    return { point, grain };
   }
 
-  addBranch(0, 0, -Math.PI / 2, 0.62, 0.16, 0);
-  addRoots();
-  return { branches, leaves, roots };
+  // 根元のまわり。石と草
+  function makeGround() {
+    const stones = [];
+    for (let i = 0; i < 11; i++) {
+      const y = 0.03 + (i / 11) * 0.11;
+      stones.push({
+        x: (i % 2 ? 1 : -1) * between(0.04, 0.8), y,
+        width: between(0.05, 0.1) * (0.8 + y * 3), height: between(0.035, 0.06) * (0.8 + y * 3),
+        tilt: between(-0.12, 0.12), tone: Math.floor(random() * 3), moss: random() < 0.5,
+      });
+    }
+    const grasses = [];
+    for (let i = 0; i < 12; i++) {
+      const x = (i % 2 ? 1 : -1) * between(0.16, 0.85);
+      const blades = [];
+      for (let j = 0; j < 6; j++) blades.push([between(-0.045, 0.045), between(0.03, 0.075)]);
+      grasses.push({ x, y: between(0.03, 0.1), blades });
+    }
+    return { stones, grasses };
+  }
+
+  addBranch(0, 0, -Math.PI / 2, 0.62, 0.3, 0);
+  return { branches, leaves, trunk: makeTrunk(), ...makeGround() };
 }

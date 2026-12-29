@@ -1,9 +1,8 @@
 :root {
-  color-scheme: light;
   --sand: #ddd0b6;
   --bark: #3d2c20;
-  --clay: #6b4a33;
-  --moss: #4a5530;
+  --soil: #4a3626;
+  --straw: #e8dcc0;
 }
 
 * {
@@ -12,43 +11,56 @@
 
 body {
   margin: 0;
-  min-height: 100svh;
-  display: grid;
-  place-items: center;
-  background: var(--sand);
-  color: var(--bark);
+  background: var(--soil);
+  color: var(--straw);
   font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
 }
 
 main {
-  width: min(100%, 38rem);
-  padding: 1.5rem 1rem;
+  min-height: 100svh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template: 1fr auto auto / minmax(0, 1fr);
   justify-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
+  padding-bottom: 1.5rem;
+}
+
+.scene {
+  --size: min(100vw, 68svh);
+  width: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  /* 絵の外まで、同じ高さで土を続ける。0.12 は main.js の 1 - HORIZON */
+  background: linear-gradient(
+    to top,
+    var(--soil) calc(var(--size) * 0.12),
+    var(--sand) calc(var(--size) * 0.12)
+  );
 }
 
 h1 {
   margin: 0;
+  padding-top: 1.25rem;
+  color: var(--bark);
   font-size: 1.5rem;
   font-weight: 600;
 }
 
 canvas {
-  width: min(100%, 64svh);
-  height: auto;
+  width: var(--size);
+  height: var(--size);
+  align-self: end;
 }
 
 form {
-  width: 100%;
-  max-width: 22rem;
+  width: min(100% - 2rem, 22rem);
 }
 
 label {
   display: block;
   margin-bottom: 0.4rem;
-  color: var(--clay);
+  color: var(--straw);
   font-size: 0.9375rem;
 }
 
@@ -68,7 +80,7 @@ input {
   flex: 1;
   min-width: 0;
   padding: 0 0.75rem;
-  border: 1px solid var(--clay);
+  border: 1px solid var(--straw);
   background: transparent;
   color: inherit;
 }
@@ -76,20 +88,20 @@ input {
 button {
   padding: 0 1.5rem;
   border: 0;
-  background: var(--moss);
-  color: #f6efe0;
+  background: var(--straw);
+  color: var(--bark);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .sub {
   background: transparent;
-  color: var(--clay);
+  color: var(--straw);
   text-decoration: underline;
   text-underline-offset: 0.25em;
 }
 
 :focus-visible {
-  outline: 2px solid var(--bark);
+  outline: 2px solid var(--straw);
   outline-offset: 2px;
 }

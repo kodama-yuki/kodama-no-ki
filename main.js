@@ -6,9 +6,14 @@ const form = document.querySelector('#form');
 const input = document.querySelector('#word');
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const DURATION = 3600;
+const SAND = '#ddd0b6';
+const SOIL = '#4a3626';
+const BARK = '#6d4e38';
+const STONES = ['#8b7c66', '#9d8d74', '#77695a'];
+const HORIZON = 0.88; // 地平線の高さ。style.css の 0.12 と合わせて 1
 
 let word = '';
-let tree = { branches: [], leaves: [], roots: [] };
+let tree = null;
 let view = { scale: 1, x: 0 };
 let frame = 0;
 
@@ -19,7 +24,7 @@ function fit({ branches, leaves }) {
   const left = Math.min(...xs) - 0.04;
   const right = Math.max(...xs) + 0.04;
   const top = Math.min(...ys) - 0.04;
-  const scale = Math.min((canvas.width * 0.94) / (right - left), (canvas.height * 0.86) / -top);
+  const scale = Math.min((canvas.width * 0.94) / (right - left), (canvas.height * (HORIZON - 0.03)) / -top);
   return { scale, x: canvas.width / 2 - ((left + right) / 2) * scale };
 }
 
@@ -35,85 +40,117 @@ function drawBranch(branch, t, thickness) {
   const to = from + ((branch.width2 * thickness) / 2 - from) * t;
   const angle = Math.atan2(y2 - y1, x2 - x1);
   ctx.beginPath();
-  if (y1 === 0) {
-    // 根元は丸めず、根につなげる
-    ctx.moveTo(x1 - from * 0.5, y1);
-    ctx.lineTo(x1 + from * 0.5, y1);
-    ctx.lineTo(x2 + to, y2);
-    ctx.lineTo(x2 - to, y2);
-    ctx.fill();
-    ctx.beginPath();
-  } else {
-    ctx.arc(x1, y1, from, angle + Math.PI / 2, angle - Math.PI / 2);
-  }
+  ctx.arc(x1, y1, from, angle + Math.PI / 2, angle - Math.PI / 2);
   ctx.arc(x2, y2, to, angle - Math.PI / 2, angle + Math.PI / 2);
   ctx.fill();
 }
 
-// 地面をはって、先が土にもぐる根
-function drawRoot(root, t, thickness) {
-  const steps = 18;
-  const middle = [];
-  const left = [];
-  const right = [];
-  for (let i = 0; i <= steps; i++) {
-    const s = (i / steps) * t;
-    const r = 1 - s;
-    const x = r * r * root.x1 + 2 * r * s * root.cx + s * s * root.x2;
-    const y = r * r * root.y1 + 2 * r * s * root.cy + s * s * root.y2;
-    const dx = 2 * r * (root.cx - root.x1) + 2 * s * (root.x2 - root.cx);
-    const dy = 2 * r * (root.cy - root.y1) + 2 * s * (root.y2 - root.cy);
-    const length = Math.hypot(dx, dy) || 1;
-    const swell = Math.min(1, 0.55 + s * 1.5); // 出はじめは細く、幹になじませる
-    const half = (root.width * thickness * swell * (1 - i / steps) ** 0.8) / 2;
-    middle.push([x, y]);
-    left.push([x - (dy / length) * half, y + (dx / length) * half]);
-    right.unshift([x + (dy / length) * half, y - (dx / length) * half]);
-  }
+function drawTrunk(t, thickness) {
+  const { point, grain } = tree.trunk;
+  const steps = 120;
+  const [left, right] = [-1, 1].map((side) =>
+    Array.from({ length: steps + 1 }, (_, i) => point(-0.12 + (1.12 * t * i) / steps, side * thickness)));
+  const outline = [...left, ...right.reverse()];
+  ctx.fillStyle = BARK;
   ctx.beginPath();
-  for (const [x, y] of [...left, ...right]) ctx.lineTo(x, y);
+  for (const [x, y] of outline) ctx.lineTo(x, y);
   ctx.fill();
+  if (t === 1) {
+    // 枝分かれとのつなぎ目を丸める
+    const [x, y] = point(1, 0);
+    ctx.beginPath();
+    ctx.arc(x, y, 0.086 * thickness, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // 根のすじ
+  ctx.save();
   ctx.beginPath();
-  for (const [x, y] of middle.slice(5, 15)) ctx.lineTo(x, y);
-  ctx.stroke();
+  for (const [x, y] of outline) ctx.lineTo(x, y);
+  ctx.clip(); // すじが幹からはみ出さないように
+  for (const { line, top, light, width } of grain) {
+    if (top > t) continue;
+    ctx.strokeStyle = light ? '#a07c5c' : '#432e21';
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (const [x, y] of line) ctx.lineTo(x, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 地面。中央が height だけ盛り上がり、両端は地平線に重なる
+function drawHill(color, height, spread, rough) {
+  const edge = 4;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-edge, 1);
+  for (let x = -edge; x <= edge; x += 0.02) {
+    const near = Math.exp(-((x / spread) ** 2));
+    ctx.lineTo(x, near * (-height + rough * (Math.sin(x * 21) + 0.6 * Math.sin(x * 47 + 1))));
+  }
+  ctx.lineTo(edge, 1);
+  ctx.fill();
+}
+
+// 下半分が土にうもれた石
+function drawStone({ x, y, width, height, tilt, tone, moss }) {
+  const dome = (color, scale, bottom) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, width * scale, height, tilt, Math.PI, Math.PI * 2);
+    ctx.quadraticCurveTo(x, y + bottom, x - width * scale * Math.cos(tilt), y - width * scale * Math.sin(tilt));
+    ctx.fill();
+  };
+  dome(STONES[tone], 1, height * 0.5);
+  if (moss) dome('#66713c', 0.9, -height * 0.9);
+}
+
+function drawGrass({ x, y, blades }) {
+  ctx.strokeStyle = '#7d8648';
+  ctx.lineWidth = 0.009;
+  for (const [lean, height] of blades) {
+    ctx.beginPath();
+    ctx.moveTo(x + lean * 0.3, y);
+    ctx.quadraticCurveTo(x + lean * 0.4, y - height * 0.7, x + lean, y - height);
+    ctx.stroke();
+  }
 }
 
 // 幹に巻くしめ縄と、紙垂（しで）
 function drawRope(progress) {
   const t = Math.min(1, Math.max(0, (progress - 0.8) / 0.15));
   if (t === 0) return;
-  const { x2: x, y2: y, width } = tree.branches[2];
-  const half = width * 0.66;
+  const [x1, y] = tree.trunk.point(0.62, -1.06);
+  const [x2] = tree.trunk.point(0.62, 1.06);
+  const x = (x1 + x2) / 2;
+  const half = (x2 - x1) / 2;
+  const sag = half * 0.3;
+  const thick = half * 0.27;
+  const rope = (u) => y + sag * (1 - u * u);
   ctx.globalAlpha = t;
 
   ctx.fillStyle = '#f6efe0';
-  for (const side of [-0.45, 0.45]) {
-    const w = width * 0.22;
-    const left = x + side * half - w * 0.75;
-    const top = y + width * 0.2;
+  for (const u of [-0.55, 0, 0.55]) {
+    const w = half * 0.17;
     for (let i = 0; i < 3; i++) {
-      ctx.fillRect(left + i * w * 0.4, top + i * w * 1.25, w, w * 1.3);
+      ctx.fillRect(x + u * half - w + i * w * 0.45, rope(u) + thick * 0.3 + i * w * 1.2, w, w * 1.25);
     }
   }
 
   ctx.strokeStyle = '#c9a868';
-  ctx.lineWidth = width * 0.34;
+  ctx.lineWidth = thick;
   ctx.beginPath();
-  ctx.moveTo(x - half, y);
-  ctx.quadraticCurveTo(x, y + width * 0.3, x + half, y);
+  ctx.moveTo(x1, y);
+  ctx.quadraticCurveTo(x, y + sag * 2, x2, y);
   ctx.stroke();
 
   // 縄のより目
   ctx.strokeStyle = '#8b6b4a';
-  ctx.lineWidth = width * 0.035;
-  for (let i = -3; i <= 3; i++) {
-    const px = x + (i / 3.4) * half;
-    const py = y + width * 0.15 * (1 - (i / 3.4) ** 2);
+  ctx.lineWidth = thick * 0.12;
+  for (let u = -0.96; u <= 1; u += 0.16) {
     ctx.beginPath();
-    ctx.moveTo(px - width * 0.06, py + width * 0.14);
-    ctx.lineTo(px + width * 0.06, py - width * 0.14);
+    ctx.moveTo(x + u * half - thick * 0.2, rope(u) + thick * 0.4);
+    ctx.lineTo(x + u * half + thick * 0.2, rope(u) - thick * 0.4);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -121,32 +158,31 @@ function drawRope(progress) {
 
 function draw(progress) {
   const size = canvas.width;
-  const ground = size * 0.92;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#ddd0b6';
+  ctx.fillStyle = SAND;
   ctx.fillRect(0, 0, size, size);
 
-  // 地面
-  ctx.fillStyle = '#8b6b4a';
-  ctx.beginPath();
-  ctx.ellipse(view.x, ground + size * 0.024, size * 0.32, size * 0.036, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.setTransform(view.scale, 0, 0, view.scale, view.x, ground);
+  ctx.setTransform(view.scale, 0, 0, view.scale, view.x, size * HORIZON);
   ctx.lineCap = 'round';
-  ctx.fillStyle = '#3d2c20';
+  ctx.lineJoin = 'round';
   const thickness = 0.35 + 0.65 * progress; // 伸びながら太くなる
-  for (const branch of tree.branches) {
+
+  drawHill('#6a5a38', 0.06, 0.48, 0.004); // 奥の、苔むした地面
+
+  ctx.fillStyle = BARK;
+  for (const branch of tree.branches.slice(4)) {
     const t = amount(progress, branch);
     if (t > 0) drawBranch(branch, t, thickness);
   }
-  ctx.strokeStyle = '#64493470';
-  ctx.lineWidth = 0.007;
-  for (const root of tree.roots) {
-    const t = amount(progress, root);
-    if (t > 0) drawRoot(root, t, thickness);
-  }
+  const { end } = tree.branches[3];
+  drawTrunk(Math.min(1, progress / end), thickness);
   drawRope(progress);
+
+  // 手前の土を幹の裾にかぶせて、うもれさせる
+  drawHill(SOIL, 0.012, 0.5, 0.011);
+  tree.stones.forEach(drawStone);
+  tree.grasses.forEach(drawGrass);
+
   for (const leaf of tree.leaves) {
     const t = amount(progress, leaf);
     if (t === 0) continue;
