@@ -30,7 +30,7 @@ function randomFrom(seed) {
   };
 }
 
-// 木1本ぶんの枝と葉を返す。根元が (0, 0) で、上がマイナス。
+// 木1本ぶんの枝と葉と根を返す。根元が (0, 0) で、上がマイナス。
 // start と end は、伸び始めと伸び終わり（0〜1）
 export function growTree(word) {
   const random = randomFrom(seedFrom(word));
@@ -44,6 +44,7 @@ export function growTree(word) {
   const leafShape = between(0.45, 0.9); // 1 に近いほど丸い葉
   const branches = [];
   const leaves = [];
+  const roots = [];
 
   function addLeaves(x, y, count, start) {
     for (let i = 0; i < count; i++) {
@@ -76,6 +77,7 @@ export function growTree(word) {
       branches.push({
         x1: x, y1: y, x2: nextX, y2: nextY,
         width: width + (tip - width) * (i / parts),
+        width2: width + (tip - width) * ((i + 1) / parts),
         start: start + (span * i) / parts,
         end: start + (span * (i + 1)) / parts,
       });
@@ -98,6 +100,36 @@ export function growTree(word) {
     }
   }
 
+  // 幹の裾から地面をはう根。side は -1 が左、1 が右、0 が手前
+  function addRoots() {
+    const count = 6 + Math.floor(random() * 3);
+    const { x2: trunkX, y2: trunkY } = branches[1]; // 根が幹から分かれはじめる高さ
+    for (let i = 0; i < count; i++) {
+      const side = Math.max(-1, Math.min(1, (i / (count - 1)) * 2 - 1 + between(-0.1, 0.1)));
+      const front = 1 - Math.abs(side);
+      const reach = side * between(0.36, 0.56);
+      const root = {
+        x1: trunkX + side * 0.034, y1: trunkY + front * 0.08,
+        cx: side * 0.1, cy: 0.01 + front * 0.03,
+        x2: reach, y2: 0.035 + front * 0.075 + between(-0.01, 0.015),
+        width: between(0.07, 0.088), start: 0.05, end: 0.6, front,
+      };
+      roots.push(root);
+      if (random() < 0.7) {
+        // 途中で分かれる細い根
+        const x = root.x1 * 0.2 + root.cx * 0.5 + root.x2 * 0.3;
+        const y = root.y1 * 0.2 + root.cy * 0.5 + root.y2 * 0.3;
+        roots.push({
+          x1: x, y1: y, cx: x + reach * 0.25, cy: y + 0.05,
+          x2: x + reach * between(0.4, 0.6), y2: root.y2 + between(0.025, 0.045),
+          width: root.width * 0.4, start: 0.35, end: 0.7, front,
+        });
+      }
+    }
+    roots.sort((a, b) => a.front - b.front); // 奥から手前へ重ねる
+  }
+
   addBranch(0, 0, -Math.PI / 2, 0.62, 0.16, 0);
-  return { branches, leaves };
+  addRoots();
+  return { branches, leaves, roots };
 }

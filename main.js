@@ -8,7 +8,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const DURATION = 3600;
 
 let word = '';
-let tree = { branches: [], leaves: [] };
+let tree = { branches: [], leaves: [], roots: [] };
 let view = { scale: 1, x: 0 };
 let frame = 0;
 
@@ -25,6 +25,60 @@ function fit({ branches, leaves }) {
 
 const amount = (progress, { start, end }) =>
   Math.min(1, Math.max(0, (progress - start) / (end - start)));
+
+// 先へ行くほど細くなる枝
+function drawBranch(branch, t, thickness) {
+  const { x1, y1 } = branch;
+  const x2 = x1 + (branch.x2 - x1) * t;
+  const y2 = y1 + (branch.y2 - y1) * t;
+  const from = (branch.width * thickness) / 2;
+  const to = from + ((branch.width2 * thickness) / 2 - from) * t;
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  ctx.beginPath();
+  if (y1 === 0) {
+    // 根元は丸めず、根につなげる
+    ctx.moveTo(x1 - from * 0.5, y1);
+    ctx.lineTo(x1 + from * 0.5, y1);
+    ctx.lineTo(x2 + to, y2);
+    ctx.lineTo(x2 - to, y2);
+    ctx.fill();
+    ctx.beginPath();
+  } else {
+    ctx.arc(x1, y1, from, angle + Math.PI / 2, angle - Math.PI / 2);
+  }
+  ctx.arc(x2, y2, to, angle - Math.PI / 2, angle + Math.PI / 2);
+  ctx.fill();
+}
+
+// 地面をはって、先が土にもぐる根
+function drawRoot(root, t, thickness) {
+  const steps = 18;
+  const middle = [];
+  const left = [];
+  const right = [];
+  for (let i = 0; i <= steps; i++) {
+    const s = (i / steps) * t;
+    const r = 1 - s;
+    const x = r * r * root.x1 + 2 * r * s * root.cx + s * s * root.x2;
+    const y = r * r * root.y1 + 2 * r * s * root.cy + s * s * root.y2;
+    const dx = 2 * r * (root.cx - root.x1) + 2 * s * (root.x2 - root.cx);
+    const dy = 2 * r * (root.cy - root.y1) + 2 * s * (root.y2 - root.cy);
+    const length = Math.hypot(dx, dy) || 1;
+    const swell = Math.min(1, 0.55 + s * 1.5); // 出はじめは細く、幹になじませる
+    const half = (root.width * thickness * swell * (1 - i / steps) ** 0.8) / 2;
+    middle.push([x, y]);
+    left.push([x - (dy / length) * half, y + (dx / length) * half]);
+    right.unshift([x + (dy / length) * half, y - (dx / length) * half]);
+  }
+  ctx.beginPath();
+  for (const [x, y] of [...left, ...right]) ctx.lineTo(x, y);
+  ctx.fill();
+
+  // 根のすじ
+  ctx.beginPath();
+  for (const [x, y] of middle.slice(5, 15)) ctx.lineTo(x, y);
+  ctx.stroke();
+}
 
 // 幹に巻くしめ縄と、紙垂（しで）
 function drawRope(progress) {
@@ -75,23 +129,22 @@ function draw(progress) {
   // 地面
   ctx.fillStyle = '#8b6b4a';
   ctx.beginPath();
-  ctx.ellipse(view.x, ground + size * 0.02, size * 0.3, size * 0.026, 0, 0, Math.PI * 2);
+  ctx.ellipse(view.x, ground + size * 0.024, size * 0.32, size * 0.036, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.setTransform(view.scale, 0, 0, view.scale, view.x, ground);
-  ctx.strokeStyle = '#3d2c20';
   ctx.lineCap = 'round';
+  ctx.fillStyle = '#3d2c20';
+  const thickness = 0.35 + 0.65 * progress; // 伸びながら太くなる
   for (const branch of tree.branches) {
     const t = amount(progress, branch);
-    if (t === 0) continue;
-    ctx.lineWidth = branch.width * (0.35 + 0.65 * progress); // 伸びながら太くなる
-    ctx.beginPath();
-    ctx.moveTo(branch.x1, branch.y1);
-    ctx.lineTo(
-      branch.x1 + (branch.x2 - branch.x1) * t,
-      branch.y1 + (branch.y2 - branch.y1) * t,
-    );
-    ctx.stroke();
+    if (t > 0) drawBranch(branch, t, thickness);
+  }
+  ctx.strokeStyle = '#64493470';
+  ctx.lineWidth = 0.007;
+  for (const root of tree.roots) {
+    const t = amount(progress, root);
+    if (t > 0) drawRoot(root, t, thickness);
   }
   drawRope(progress);
   for (const leaf of tree.leaves) {
