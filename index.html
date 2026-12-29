@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ことばの雪</title>
+  <meta name="description" content="ことばをひとつ入れると、そのことばだけの雪の結晶が育ちます。">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>ことばの雪</h1>
+    <canvas id="snow" width="1200" height="1200" role="img" aria-label="雪の結晶"></canvas>
+    <form id="form">
+      <label for="word">ことばをひとつ</label>
+      <div class="row">
+        <input id="word" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" value="ゆき">
+        <button type="submit">降らせる</button>
+      </div>
+    </form>
+    <button id="save" class="sub" type="button">画像で保存</button>
+    <noscript><p>結晶を描くには JavaScript が必要です。</p></noscript>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
